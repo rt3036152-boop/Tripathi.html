@@ -1,0 +1,178 @@
+<!doctype html>
+
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Tripathi Digital Library</title>
+  <style>
+    :root{--bg:#f7fafc;--card:#ffffff;--muted:#6b7280;--accent:#0f172a}
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial;background:var(--bg);color:var(--accent)}
+    .container{max-width:1100px;margin:28px auto;padding:20px}
+    header{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}
+    h1{font-size:1.8rem;margin:0}
+    .byline{font-size:0.9rem;color:var(--muted)}.search-card{background:var(--card);padding:18px;border-radius:12px;box-shadow:0 6px 18px rgba(15,23,42,0.06);display:flex;gap:12px;flex-wrap:wrap}
+.search-card input[type="search"]{flex:1;min-width:220px;padding:12px;border-radius:10px;border:1px solid #e6e7eb;font-size:1rem}
+.search-card select{padding:10px;border-radius:10px;border:1px solid #e6e7eb}
+.search-card button{background:var(--accent);color:#fff;padding:10px 14px;border-radius:10px;border:0;cursor:pointer}
+
+.subjects{margin-top:12px;display:flex;gap:8px;flex-wrap:wrap}
+.chip{padding:8px 10px;border-radius:999px;border:1px solid #e6e7eb;background:#fff;font-size:0.9rem;cursor:pointer}
+.chip.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+
+.results{margin-top:20px;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
+.book{background:var(--card);padding:12px;border-radius:12px;display:flex;gap:12px;align-items:flex-start;box-shadow:0 4px 12px rgba(15,23,42,0.04)}
+.cover{width:72px;height:108px;background:#f0f2f5;border-radius:6px;flex-shrink:0;object-fit:cover}
+.meta h3{margin:0;font-size:1rem}
+.meta p{margin:6px 0 0;font-size:0.9rem;color:var(--muted)}
+.actions{margin-top:8px;display:flex;gap:8px;flex-wrap:wrap}
+.link-btn{padding:6px 8px;border-radius:8px;border:1px solid #e6e7eb;background:#fff;font-size:0.85rem;text-decoration:none;color:var(--accent)}
+
+.footer{margin-top:26px;text-align:center;color:var(--muted);font-size:0.85rem}
+
+.corner-badge{position:fixed;right:16px;bottom:16px;background:var(--accent);color:#fff;padding:8px 12px;border-radius:10px;font-size:0.85rem;box-shadow:0 8px 20px rgba(2,6,23,0.3)}
+
+@media (max-width:520px){h1{font-size:1.3rem}.cover{width:62px;height:92px}}
+
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Tripathi Digital Library</h1>
+      <div class="byline">Design by <strong>Rahul Tripathi Ankur</strong></div>
+    </header><section class="search-card" aria-label="search">
+  <form id="searchForm" style="display:flex;gap:12px;flex:1;align-items:center;">
+    <input id="q" type="search" placeholder="Search books by title, author or keyword" aria-label="Search books" />
+    <select id="source" title="Source">
+      <option value="openlibrary">Open Library (metadata & loans)</option>
+      <option value="gutendex">Project Gutenberg (public domain)</option>
+    </select>
+    <button type="submit">Search</button>
+  </form>
+
+  <div style="flex-basis:100%"></div>
+  <div class="subjects" id="subjects">
+    <button class="chip">Fiction</button>
+    <button class="chip">Science</button>
+    <button class="chip">Technology</button>
+    <button class="chip">Math</button>
+    <button class="chip">History</button>
+    <button class="chip">Philosophy</button>
+    <button class="chip">Art</button>
+  </div>
+</section>
+
+<main>
+  <div id="message" style="margin-top:16px;color:var(--muted)">Enter a search term and press Search.</div>
+  <div class="results" id="results" aria-live="polite"></div>
+</main>
+
+<div class="footer">© <span id="year"></span> Tripathi Digital Library. Use only legally-available/public-domain material. External links may lead to provider sites.</div>
+
+  </div>  <div class="corner-badge">Tripathi Digital Library — design by Rahul Tripathi Ankur</div>  <script>
+    document.getElementById('year').textContent = new Date().getFullYear();
+
+    const form = document.getElementById('searchForm');
+    const q = document.getElementById('q');
+    const src = document.getElementById('source');
+    const results = document.getElementById('results');
+    const msg = document.getElementById('message');
+    const chips = Array.from(document.querySelectorAll('.chip'));
+
+    chips.forEach(c => c.addEventListener('click', () => {
+      chips.forEach(x => x.classList.remove('active'));
+      if (c.classList.contains('active')) { c.classList.remove('active'); q.value = ''; }
+      else { c.classList.add('active'); q.value = c.textContent; form.requestSubmit(); }
+    }));
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const term = q.value.trim();
+      if (!term) { msg.textContent = 'Please enter a search term.'; return;} 
+      msg.textContent = 'Searching...';
+      results.innerHTML = '';
+
+      try {
+        if (src.value === 'openlibrary') await searchOpenLibrary(term);
+        else await searchGutendex(term);
+      } catch (err) {
+        console.error(err);
+        msg.textContent = 'Search failed. Check your network or try again.';
+      }
+    });
+
+    async function searchOpenLibrary(term){
+      const url = `https://openlibrary.org/search.json?q=${encodeURIComponent(term)}&limit=30`;
+      const res = await fetch(url);
+      const data = await res.json();
+      const docs = data.docs || [];
+      if (!docs.length) { msg.textContent = 'No results found.'; return; }
+      msg.textContent = `Found ${data.numFound || docs.length} results — showing ${docs.length}.`;
+
+      docs.forEach(doc => {
+        const title = doc.title || 'No title';
+        const author = (doc.author_name || []).join(', ') || 'Unknown';
+        const cover = doc.cover_i ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg` : 'https://via.placeholder.com/120x180?text=No+Cover';
+        const edition = doc.edition_key && doc.edition_key[0];
+        const olUrl = edition ? `https://openlibrary.org/books/${edition}` : `https://openlibrary.org${doc.key}`;
+
+        const el = makeBookCard(cover,title,author, doc.subject ? doc.subject.slice(0,5) : [], [
+          {label:'View',href:olUrl},
+          {label:'Details',href:`https://openlibrary.org${doc.key}`}
+        ]);
+        results.appendChild(el);
+      });
+    }
+
+    async function searchGutendex(term){
+      const url = `https://gutendex.com/books?search=${encodeURIComponent(term)}`;
+      const res = await fetch(url);
+      const data = await res.json();
+      const books = data.results || [];
+      if (!books.length) { msg.textContent = 'No results found.'; return; }
+      msg.textContent = `Found ${data.count} results — showing ${books.length}.`;
+
+      books.forEach(b => {
+        const title = b.title;
+        const author = (b.authors||[]).map(a=>a.name).join(', ') || 'Unknown';
+        const cover = b.formats['image/jpeg'] || 'https://via.placeholder.com/120x180?text=No+Cover';
+        const formats = b.formats || {};
+
+        // pick a sensible read/download link
+        const readLink = formats['text/html; charset=utf-8'] || formats['text/html'] || formats['application/pdf'] || Object.values(formats)[0] || null;
+
+        const actionLinks = [];
+        if (readLink) actionLinks.push({label:'Read / Download', href:readLink});
+        actionLinks.push({label:'Project Gutenberg', href:`https://www.gutenberg.org/ebooks/${b.id}`});
+
+        const el = makeBookCard(cover,title,author,b.subjects?b.subjects.slice(0,5):[], actionLinks);
+        results.appendChild(el);
+      });
+    }
+
+    function makeBookCard(cover,title,author,subjects,links){
+      const wrap = document.createElement('article'); wrap.className = 'book';
+      const img = document.createElement('img'); img.className='cover'; img.src = cover; img.alt = title;
+      const meta = document.createElement('div'); meta.className='meta';
+      const h3 = document.createElement('h3'); h3.textContent = title;
+      const p = document.createElement('p'); p.textContent = author;
+      const subj = document.createElement('div'); subj.style.fontSize='0.8rem'; subj.style.color='var(--muted)'; subj.style.marginTop='6px'; subj.textContent = subjects && subjects.length ? 'Subjects: '+subjects.join(', ') : '';
+      const actions = document.createElement('div'); actions.className='actions';
+
+      links.forEach(l => {
+        const a = document.createElement('a'); a.className='link-btn'; a.href = l.href; a.target='_blank'; a.rel='noopener noreferrer'; a.textContent = l.label; actions.appendChild(a);
+      });
+
+      const copy = document.createElement('button'); copy.className='link-btn'; copy.textContent='Copy title'; copy.addEventListener('click', ()=>{
+        navigator.clipboard?.writeText(`${title} - ${author}`);
+        alert('Title copied to clipboard');
+      }); actions.appendChild(copy);
+
+      meta.appendChild(h3); meta.appendChild(p); meta.appendChild(subj); meta.appendChild(actions);
+      wrap.appendChild(img); wrap.appendChild(meta);
+      return wrap;
+    }
+  </script></body>
+</html>
